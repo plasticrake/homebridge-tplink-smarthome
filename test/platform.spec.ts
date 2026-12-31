@@ -1,5 +1,6 @@
 import { EventEmitter } from 'events';
 import { HomebridgeAPI } from 'homebridge/lib/api';
+import { Client } from 'tplink-smarthome-api';
 // const rewire = require('rewire');
 
 import TplinkSmarthomePlatform from '../src/platform';
@@ -89,5 +90,41 @@ describe('TplinkSmarthomePlatform', function () {
         );
       });
     });
+  });
+});
+
+describe('energy polling on shutdown', () => {
+  let api: HomebridgeAPI;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.spyOn(Client.prototype, 'startDiscovery').mockReturnThis();
+    jest.spyOn(Client.prototype, 'stopDiscovery').mockImplementation(() => {});
+    api = new HomebridgeAPI();
+    const platform = new TplinkSmarthomePlatform(
+      log,
+      { platform: '', name: 'tplink' },
+      api
+    );
+    expect(platform).toBeDefined();
+    api.signalFinished();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  });
+
+  it('clears an already scheduled poll', async () => {
+    await Promise.resolve();
+    expect(jest.getTimerCount()).toBe(1);
+    api.signalShutdown();
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('does not reschedule when a refresh finishes after shutdown', async () => {
+    api.signalShutdown();
+    await Promise.resolve();
+    expect(jest.getTimerCount()).toBe(0);
   });
 });
