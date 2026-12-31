@@ -99,6 +99,9 @@ export default class TplinkSmarthomePlatform implements DynamicPlatformPlugin {
       prefix: `${this.log.prefix || PLATFORM_NAME}.API`,
     });
 
+    // A refresh in progress can finish after shutdown and schedule another poll.
+    let stopped = false;
+    let emeterTimer: ReturnType<typeof setTimeout> | undefined;
     const client = new Client({
       logger: tplinkApiLogger,
       defaultSendOptions: this.config.defaultSendOptions,
@@ -185,15 +188,17 @@ export default class TplinkSmarthomePlatform implements DynamicPlatformPlugin {
           this.log.error(`Error in ${chalk.magenta('refreshEmeter()')}:`);
           this.log.error(String(err));
         } finally {
-          this.log.debug(
-            `Scheduling next run of ${chalk.magenta(
-              'refreshEmeter()'
-            )} in %d(ms)`,
-            this.config.emeterPollingInterval
-          );
-          setTimeout(() => {
-            refreshEmeter();
-          }, this.config.emeterPollingInterval);
+          if (!stopped) {
+            this.log.debug(
+              `Scheduling next run of ${chalk.magenta(
+                'refreshEmeter()'
+              )} in %d(ms)`,
+              this.config.emeterPollingInterval
+            );
+            emeterTimer = setTimeout(() => {
+              refreshEmeter();
+            }, this.config.emeterPollingInterval);
+          }
         }
       };
 
@@ -202,6 +207,8 @@ export default class TplinkSmarthomePlatform implements DynamicPlatformPlugin {
 
     this.api.on('shutdown', () => {
       this.log.debug('shutdown');
+      stopped = true;
+      clearTimeout(emeterTimer);
       client.stopDiscovery();
     });
   }
